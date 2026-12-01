@@ -1,9 +1,9 @@
 {
-  "version": "345",
-  "checked_on": "2026-11-12",
-  "release_url": "https://www.curseforge.com/wow/addons/auctionator/files/9548985",
-  "download_url": "https://mediafilez.forgecdn.net/files/9548/985/Auctionator-345.zip",
-  "archive_sha256": "a5968a77333cdf99863d6f051aabb3a0cbb7a4a1dd33f956a0fff42a549461df",
+  "version": "357",
+  "checked_on": "2026-12-01",
+  "release_url": "https://www.curseforge.com/wow/addons/auctionator/files/9879114",
+  "download_url": "https://mediafilez.forgecdn.net/files/9879/114/Auctionator-357.zip",
+  "archive_sha256": "d93f72a83226c7e549f15638fb1ba918f87fc910ed69e88edfd093cbe0ffdfa7",
   "source_path": "Auctionator/Locales/enUS.lua",
   "strings": {
     "ADD_FAVOURITE": {
