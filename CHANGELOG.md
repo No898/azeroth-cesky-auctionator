@@ -1,5 +1,10 @@
 # Změny
 
+## 0.1.5 — 2026-12-01
+
+- Navázáno na Auctionator 357. Jeho anglický katalog je proti verzi 345 beze změny, všech 452 textů zůstává přeložených; nové otisky a archiv jsou připnuté v `locales/upstream.json`.
+- Cílový klient zůstává WoW: Forever 1.60.1 (Interface 16001 beze změny). Herní kontrola s Auctionatorem 357 neproběhla.
+
 ## 0.1.4 — 2026-11-12
 
 - Navázáno na Auctionator 345. Nové texty v okně Informace (Dřívější autor, Získat podporu) jsou přeložené a změněné texty o vývoji a podpoře odpovídají novému anglickému znění. Celkem 452 přeložených textů.
