@@ -116,7 +116,9 @@ class FontRuntimeTests(unittest.TestCase):
     def setUp(self):
         self.lua = LuaRuntime(unpack_returned_tuples=True)
         self.lua.execute(MOCKS)
-        self.lua.execute((ROOT / "addon/AAzerothAuctionator/Fonts.lua").read_text())
+        self.lua.execute(
+            (ROOT / "addon/AAzerothAuctionator/Fonts.lua").read_text(), "AAzerothAuctionator", self.lua.table()
+        )
 
     def run_lua(self, text):
         self.lua.execute(text)

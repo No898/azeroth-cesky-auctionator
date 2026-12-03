@@ -1,6 +1,7 @@
 -- Czech glyph support for Auctionator-owned frames only. Shared Blizzard font
 -- objects and the auction house's native tabs are never modified. Configuration
 -- tooltips temporarily use the same face and restore their original fonts.
+local _, addon = ...
 local fontPath = "Interface\\AddOns\\AAzerothAuctionator\\Fonts\\GentiumBook-Regular.ttf"
 local translation = AUCTIONATOR_LOCALES_OVERRIDE
 local watched = setmetatable({}, {__mode = "k"})
@@ -13,6 +14,8 @@ local installed = false
 local Refresh
 local Schedule
 local tooltipFonts = setmetatable({}, {__mode = "k"})
+local professionRegions = setmetatable({}, {__mode = "k"})
+local professionButtons = setmetatable({}, {__mode = "k"})
 local hookedTooltip
 local refreshingTooltip = false
 
@@ -21,11 +24,19 @@ local function CanChange(frame)
     and not (frame.IsProtected and frame:IsProtected())
 end
 
-local function ApplyFont(region)
+addon.CanChange = CanChange
+
+local function ApplyFont(region, original)
   if not CanChange(region) or not region.GetFont or not region.SetFont then return end
   local path, size, flags = region:GetFont()
-  if path and size and path ~= fontPath then
-    region:SetFont(fontPath, size, flags)
+  if original then
+    local saved = professionRegions[region]
+    if saved and path == fontPath then region:SetFont(saved[1], saved[2], saved[3]) end
+    professionRegions[region] = nil
+  elseif path and size and path ~= fontPath then
+    if region:SetFont(fontPath, size, flags) and original == false then
+      professionRegions[region] = {path, size, flags}
+    end
   end
 end
 
@@ -105,16 +116,30 @@ local function FontCopy(source)
   if copy:SetFont(fontPath, size, flags) then return copy end
 end
 
-local function ApplyButtonFonts(frame)
+local function ApplyButtonFonts(frame, original)
+  local saved = professionButtons[frame]
   for _, state in ipairs({"Normal", "Highlight", "Disabled"}) do
     local get = frame["Get" .. state .. "FontObject"]
     local set = frame["Set" .. state .. "FontObject"]
     if get and set then
-      local original = get(frame)
-      local copy = FontCopy(original)
-      if copy and copy ~= original then set(frame, copy) end
+      local current = get(frame)
+      if original then
+        local entry = saved and saved[state]
+        if entry and current == entry.copy then set(frame, entry.font) end
+      else
+        local copy = FontCopy(current)
+        if copy and copy ~= current then
+          set(frame, copy)
+          if original == false then
+            saved = saved or {}
+            saved[state] = {font = current, copy = copy}
+            professionButtons[frame] = saved
+          end
+        end
+      end
     end
   end
+  if original then professionButtons[frame] = nil end
 end
 
 local function Queue(frame)
@@ -122,21 +147,25 @@ local function Queue(frame)
   Schedule()
 end
 
-Refresh = function(frame, seen)
+Refresh = function(frame, seen, original)
   if seen[frame] or not CanChange(frame) then return end
+  -- Bez stavu vlajky jde o obecnou obnovu fontů, kterou panely profesí vynechávají.
+  if original == nil and (frame == AuctionatorCraftingInfo or frame == AuctionatorEnchantInfoFrame) then return end
   seen[frame] = true
   -- Exclude Auctionator's hidden scanning tooltips as well as protected UI.
   if frame.IsObjectType and frame:IsObjectType("GameTooltip") then return end
-  ApplyButtonFonts(frame)
-  if frame.IsObjectType and frame:IsObjectType("EditBox") then ApplyFont(frame) end
+  ApplyButtonFonts(frame, original)
+  if frame.IsObjectType and frame:IsObjectType("EditBox") then ApplyFont(frame, original) end
   if frame.GetRegions then
+    -- Font popisku tlačítka určuje jeho normální, zvýrazněný nebo vypnutý stav.
+    local buttonText = original ~= nil and frame.GetFontString and frame:GetFontString()
     for _, region in ipairs({frame:GetRegions()}) do
       -- Credits contain untranslated CJK names outside Gentium's glyph set.
-      if region ~= frame.TranslatorsText and region.IsObjectType
-        and region:IsObjectType("FontString") then ApplyFont(region) end
+      if region ~= buttonText and region ~= frame.TranslatorsText and region.IsObjectType
+        and region:IsObjectType("FontString") then ApplyFont(region, original) end
     end
   end
-  if not watched[frame] and frame.HookScript then
+  if original == nil and not watched[frame] and frame.HookScript then
     watched[frame] = {}
     frame:HookScript("OnShow", function() Queue(frame) end)
     -- Result rows are pooled and may be created after opening the window or
@@ -151,8 +180,12 @@ Refresh = function(frame, seen)
     end
   end
   if frame.GetChildren then
-    for _, child in ipairs({frame:GetChildren()}) do Refresh(child, seen) end
+    for _, child in ipairs({frame:GetChildren()}) do Refresh(child, seen, original) end
   end
+end
+
+function addon.RefreshProfessionFonts(frame, original)
+  Refresh(frame, {}, original)
 end
 
 local function Discover()
@@ -205,13 +238,6 @@ local function Install()
   -- only schedule font work; their return values and behavior stay intact.
   if Auctionator.Config and Auctionator.Config.InternalInitializeFrames then
     hooksecurefunc(Auctionator.Config, "InternalInitializeFrames", RequestDiscovery)
-  end
-  -- The crafting/enchant panels live in native profession windows that load
-  -- later; their creation is the only moment the panel can be discovered.
-  for _, module in ipairs({"CraftingInfo", "EnchantInfo"}) do
-    if Auctionator[module] and Auctionator[module].Initialize then
-      hooksecurefunc(Auctionator[module], "Initialize", RequestDiscovery)
-    end
   end
   for _, method in ipairs({"ShowEditBox", "ShowConfirm", "ShowConfirmAlt", "ShowMoney"}) do
     if Auctionator.Dialogs and Auctionator.Dialogs[method] then

@@ -1,5 +1,6 @@
-"""Profession-window panel: font and Azeroth česky flag. Mocks, not WoW proof."""
+"""Font a vlajka v okně profese. Klientské API je simulované."""
 import unittest
+import zipfile
 
 from lupa.lua51 import LuaRuntime
 
@@ -15,23 +16,40 @@ AUCTIONATOR_LOCALES = {enUS = function()
     PROFIT_WARNING_NOT_EXACT_ITEM = "(not exact)"}
 end}
 TradeSkillFrame = CreateFrame("Frame", "TradeSkillFrame")
-Auctionator.CraftingInfo = {
-  GetInfoText = function() return AUCTIONATOR_L_TO_CRAFT_COLON .. " 85\n" .. AUCTIONATOR_L_PROFIT_COLON .. " 0" end,
-  Initialize = function()
-    local frame = CreateFrame("Frame", "AuctionatorCraftingInfo", TradeSkillFrame)
-    frame.Total = Label(frame, "")
-    frame.SearchButton = Button(nil, frame)
-    frame.SearchButton.SetText = function(self, text) self.text = text end
-    frame.SearchButton.text = AUCTIONATOR_L_SEARCH
-    frame.shown = true
-    frame.IsVisible = function(self) return self.shown end
-    frame.UpdateTotal = function(self)
-      self.Total:SetText(Auctionator.CraftingInfo.GetInfoText())
-      self.updates = (self.updates or 0) + 1
-    end
-    frame:UpdateTotal()
-  end,
+CraftFrame = CreateFrame("Frame", "CraftFrame")
+
+local templates = {
+  AuctionatorCraftingInfoFrameTemplate = AuctionatorCraftingInfoFrameMixin,
+  AuctionatorEnchantInfoFrameTemplate = AuctionatorEnchantInfoFrameMixin,
 }
+local create = CreateFrame
+function CreateFrame(kind, name, parent, template)
+  local frame = create(kind, name, parent)
+  frame.parent = parent
+  if not templates[template] then return frame end
+  frame.Total = Label(frame, "")
+  frame.SearchButton = Button(nil, frame)
+  frame.SearchButton.SetText = function(self, text) self.text = text end
+  frame.SearchButton.text = AUCTIONATOR_L_SEARCH
+  frame.shown = true
+  frame.IsVisible = function(self) return self.shown end
+  frame.SetHeight = function(self, height) self.height = height end
+  frame.AdjustPosition = function() end
+  frame.UpdateTotal = templates[template].UpdateTotal
+  frame.Total.SetText = function(self, text)
+    self.text = text
+    frame.updates = (frame.updates or 0) + 1
+  end
+  frame:UpdateTotal()
+  return frame
+end
+
+Auctionator.CraftingInfo.GetInfoText = function()
+  return AUCTIONATOR_L_TO_CRAFT_COLON .. " 85\n" .. AUCTIONATOR_L_PROFIT_COLON .. " 0", 2
+end
+Auctionator.EnchantInfo.GetInfoText = function()
+  return AUCTIONATOR_L_TO_CRAFT_COLON .. " 50"
+end
 '''
 
 CORE = r'''
@@ -44,7 +62,7 @@ AzerothCeskyAPI = {GetInterface = function(version)
       if frame == "boom" then error("unreadable") end
       local seen = frame
       while seen do
-        if seen == TradeSkillFrame then return original end
+        if seen == TradeSkillFrame or seen == CraftFrame then return original end
         seen = seen.parent
       end
       return false
@@ -62,20 +80,19 @@ class CraftingInfoTests(unittest.TestCase):
     def setUp(self):
         self.lua = LuaRuntime(unpack_returned_tuples=True)
         self.lua.execute(MOCKS)
-        # Parent links let the fake core walk to the native window.
-        self.lua.execute('''
-          local create = CreateFrame
-          CreateFrame = function(kind, name, parent)
-            local frame = create(kind, name, parent); frame.parent = parent; return frame
-          end
-        ''')
+        self.lua.execute("Auctionator.CraftingInfo = {}; Auctionator.EnchantInfo = {}")
+        with zipfile.ZipFile(ROOT / ".cache/Auctionator-357.zip") as archive:
+            for directory in ("Source_Classic/CraftingInfo", "Source_Vanilla/EnchantInfo"):
+                for filename in ("Mixins/Frame.lua", "Main.lua"):
+                    self.lua.execute(archive.read(f"Auctionator/{directory}/{filename}").decode("utf-8-sig"))
         self.lua.execute(PANEL)
 
     def load(self, core=True):
         if core:
             self.lua.execute(CORE)
-        self.lua.execute((ROOT / "addon/AAzerothAuctionator/Fonts.lua").read_text())
-        self.lua.execute((ROOT / "addon/AAzerothAuctionator/CraftingInfo.lua").read_text())
+        addon = self.lua.table()
+        for module in ("Fonts", "CraftingInfo"):
+            self.lua.execute((ROOT / f"addon/AAzerothAuctionator/{module}.lua").read_text(), "AAzerothAuctionator", addon)
         self.lua.execute('Event("ADDON_LOADED", "Auctionator"); Flush()')
 
     def text(self):
@@ -87,20 +104,54 @@ class CraftingInfoTests(unittest.TestCase):
         self.assertEqual(self.lua.eval("AuctionatorCraftingInfo.Total.path"), FONT_PATH)
         self.assertEqual(self.lua.eval("TradeSkillFrame.regions[1]"), None)
 
+    def test_recipe_update_restores_czech_font_and_covers_a_late_region(self):
+        self.load(core=False)
+        self.lua.execute('Auctionator.CraftingInfo.Initialize(); Flush()')
+        self.assertEqual(self.lua.eval("AuctionatorCraftingInfo.Total.path"), FONT_PATH)
+        self.lua.execute(r'''
+          local frame = AuctionatorCraftingInfo
+          local setText = frame.Total.SetText
+          frame.Total.SetText = function(self, text)
+            setText(self, text)
+            self:SetFont("Fonts\\Replacement.ttf", 14, "")
+            frame.Extra = Label(CreateFrame("Frame", nil, frame), "Další náklady: 85")
+          end
+          frame:UpdateTotal()
+        ''')
+        self.assertEqual(self.lua.eval("AuctionatorCraftingInfo.Total.path"), FONT_PATH)
+        self.assertEqual(self.lua.eval("AuctionatorCraftingInfo.Total.size"), 14)
+        self.assertEqual(self.lua.eval("AuctionatorCraftingInfo.Total.flags"), "")
+        self.assertEqual(self.lua.eval("AuctionatorCraftingInfo.Extra.path"), FONT_PATH)
+
     def test_flag_on_keeps_czech_and_grey_flag_redraws_in_english(self):
         self.load()
-        self.lua.execute('Auctionator.CraftingInfo.Initialize(); Flush()')
+        self.lua.execute('''
+          Auctionator.CraftingInfo.Initialize()
+          Auctionator.EnchantInfo.Initialize()
+          Flush()
+        ''')
         self.assertEqual(self.text(), "K výrobě: 85\nZisk: 0")
-        self.lua.execute('original = true; Notify("windows")')
+        self.assertEqual(self.lua.eval("AuctionatorEnchantInfoFrame.Total.path"), FONT_PATH)
+        self.lua.execute('''
+          original = true; Notify("windows")
+          Event("AUCTION_HOUSE_SHOW"); Flush()
+        ''')
         self.assertEqual(self.text(), "To Craft: 85\nProfit: 0")
         self.assertEqual(self.lua.eval("AuctionatorCraftingInfo.SearchButton.text"), "Search")
-        # Czech globals are restored after the English redraw.
+        self.assertEqual(self.lua.eval("AuctionatorEnchantInfoFrame.Total.text"), "To Craft: 50")
+        for panel in ("AuctionatorCraftingInfo", "AuctionatorEnchantInfoFrame"):
+            self.assertEqual(self.lua.eval(f"{panel}.Total.path"), "Fonts\\FRIZQT__.TTF")
+            for state in ("Normal", "Highlight", "Disabled"):
+                self.assertEqual(self.lua.eval(f"{panel}.SearchButton.{state}.path"), "Fonts\\FRIZQT__.TTF")
+        # Anglické překreslení vrací české hodnoty do globálního katalogu.
         self.assertEqual(self.lua.eval("AUCTIONATOR_L_TO_CRAFT_COLON"), "K výrobě:")
         self.lua.execute('AuctionatorCraftingInfo:UpdateTotal()')
         self.assertEqual(self.text(), "To Craft: 85\nProfit: 0")
         self.lua.execute('original = false; Notify("windows")')
         self.assertEqual(self.text(), "K výrobě: 85\nZisk: 0")
         self.assertEqual(self.lua.eval("AuctionatorCraftingInfo.SearchButton.text"), "Hledat")
+        self.assertEqual(self.lua.eval("AuctionatorEnchantInfoFrame.Total.path"), FONT_PATH)
+        self.assertEqual(self.lua.eval("AuctionatorCraftingInfo.SearchButton.Highlight.path"), FONT_PATH)
 
     def test_hidden_panel_is_not_updated_and_unrelated_reasons_are_ignored(self):
         self.load()
@@ -110,8 +161,27 @@ class CraftingInfoTests(unittest.TestCase):
         self.assertEqual(self.lua.eval("AuctionatorCraftingInfo.updates"), before)
         self.lua.execute('AuctionatorCraftingInfo.shown = true; Notify("quests")')
         self.assertEqual(self.lua.eval("AuctionatorCraftingInfo.updates"), before)
-        self.lua.execute('Notify("preferences")')
+        self.lua.execute('AuctionatorCraftingInfo:Fire("OnShow")')
         self.assertEqual(self.text(), "To Craft: 85\nProfit: 0")
+
+    def test_combat_defers_the_flag_redraw_until_regen(self):
+        self.load()
+        self.lua.execute('Auctionator.CraftingInfo.Initialize(); combat = true')
+        before = self.lua.eval("AuctionatorCraftingInfo.updates")
+        self.lua.execute('original = true; Notify("windows"); Flush()')
+        self.assertEqual(self.lua.eval("AuctionatorCraftingInfo.updates"), before)
+        self.assertEqual(self.lua.eval("AuctionatorCraftingInfo.Total.path"), FONT_PATH)
+        self.lua.execute('combat = false; Event("PLAYER_REGEN_ENABLED")')
+        self.assertEqual(self.text(), "To Craft: 85\nProfit: 0")
+        self.assertEqual(self.lua.eval("AuctionatorCraftingInfo.Total.path"), "Fonts\\FRIZQT__.TTF")
+
+    def test_panel_created_during_combat_gets_its_font_after_regen(self):
+        self.load()
+        self.lua.execute('combat = true; Auctionator.EnchantInfo.Initialize(); Flush()')
+        self.assertEqual(self.lua.eval("AuctionatorEnchantInfoFrame.Total.writes"), 0)
+        self.assertIsNone(self.lua.eval("AuctionatorEnchantInfoFrame.scripts.OnShow"))
+        self.lua.execute('combat = false; Event("PLAYER_REGEN_ENABLED")')
+        self.assertEqual(self.lua.eval("AuctionatorEnchantInfoFrame.Total.path"), FONT_PATH)
 
     def test_without_the_main_addon_or_its_flag_api_the_panel_stays_czech(self):
         self.load(core=False)

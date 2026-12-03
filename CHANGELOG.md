@@ -1,5 +1,10 @@
 # Změny
 
+## 0.1.6 — 2026-12-03
+
+- Panely výroby a očarování používají český font i po změně receptu a překreslení cen. Šedá vlajka Azeroth česky vrací anglické popisky a původní fonty panelu.
+- Cíl zůstává WoW: Forever 1.60.1 a Auctionator 357. Překlad pokrývá všech 452 položek katalogu. Ověření opravy ve hře čeká.
+
 ## 0.1.5 — 2026-12-01
 
 - Navázáno na Auctionator 357. Jeho anglický katalog je proti verzi 345 beze změny, všech 452 textů zůstává přeložených; nové otisky a archiv jsou připnuté v `locales/upstream.json`.
