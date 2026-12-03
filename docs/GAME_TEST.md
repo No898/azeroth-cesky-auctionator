@@ -41,6 +41,16 @@ Název bez diakritiky nevyžaduje zásah do fontu seznamu.
 - [ ] `/reload` češtinu zachová. Vypnutí českého modulu a nové načtení obnoví jazyk klienta.
 - [ ] Překlad nic nemění v uložených cenách, seznamech, profilech ani aukcích.
 
+## Panely výroby a očarování v 0.1.6
+
+1. Na anglickém klientu WoW: Forever 1.60.1 ověř v seznamu addonů Auctionator **357** a companion **0.1.6**. Nejprve zapni i hlavní Azeroth česky kvůli vlajce. Po výměně ZIPu klient úplně restartuj.
+2. V nastavení Auctionatoru zapni panel výroby, náklady i zisk. Vyhledej `Thorium Ore` a `Thorium Bar` v aukci, aby Auctionator měl uložené ceny materiálu i výsledku.
+3. Otevři **Mining → Smelting** a vyber **Smelt Thorium**. S českou vlajkou zkontroluj pod materiály `K výrobě:` a `Zisk:`, čísla, ikony mincí a případnou poznámku. Pokud je vidět i `Náklady s nejlevnější kvalitou:`, zkontroluj ji stejně a ulož snímek. V připnutých zdrojích 357 se tento popisek skládá jen ve větvi Mainline.
+4. Vyber jiný recept s materiály a vrať se na **Smelt Thorium**. Zopakuj vyhledání cen s otevřeným oknem, pokud to rozložení dovolí. Zkontroluj diakritiku, zalomení a tlačítko **Hledat** včetně najetí myší a nového otevření okna.
+5. V otevřeném okně přepni vlajku na šedou. Zkontroluj `To Craft:`, `Profit:`, tlačítko **Search** a původní font. Cestu fontu můžeš na klientu porovnat pomocí `/dump AuctionatorCraftingInfo.Total:GetFont()` před přepnutím a po něm. Změň recept s šedou vlajkou a pak přepni zpět. V češtině výpis opět ukáže `GentiumBook-Regular.ttf`.
+6. Otevři **Enchanting**, vyber očarování s materiálem s uloženou cenou a přepni na jiné. Zopakuj kontrolu `K výrobě:`, vlajky a tlačítka hledání. Pro panel v `CraftFrame` použij stejnou kontrolu fontu s `/dump AuctionatorEnchantInfoFrame.Total:GetFont()`.
+7. Zopakuj otevření a změnu receptů pouze s Auctionatorem a companionem. Zaznamenej diakritiku a případné Lua chyby či blokované akce při opětovném otevření po boji. Připiš přesný build klienta, verze addonů a výsledek pro každé okno.
+
 ## Texty a funkce
 
 - [ ] Nákupní seznam: vytvoření, přejmenování, hledání, rozšířené filtry, import a export.

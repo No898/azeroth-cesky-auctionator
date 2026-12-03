@@ -33,9 +33,11 @@ Lua testy kontrolují rozsah zásahů, stavy tlačítek, pozdní vytvoření a p
 
 ### Panel výroby v okně profese
 
-Auctionator vkládá do nativních oken profese (`TradeSkillFrame`, `CraftFrame`) vlastní panel `AuctionatorCraftingInfo` / `AuctionatorEnchantInfoFrame` s náklady a ziskem. Panel vzniká až s oknem profese, proto `Fonts.lua` spouští vyhledání rámců po `Auctionator.CraftingInfo.Initialize` a `Auctionator.EnchantInfo.Initialize`.
+Auctionator 357 zakládá při `TRADE_SKILL_SHOW` panel `AuctionatorCraftingInfo` v `TradeSkillFrame` a při `CRAFT_SHOW` panel `AuctionatorEnchantInfoFrame` v `CraftFrame`. Každý má jeden `Total` typu FontString z XML šablony s `GameFontNormal` a text tlačítka `SearchButton` ze šablony Blizzardu. `UpdateTotal` přepisuje obsah stejného `Total` při změně receptu a cen. U výroby obsahuje náklady i zisk včetně případné poznámky, u očarování náklady. V archivu 357 skládá popisek nejlevnější kvality pouze větev Mainline. Obě dohledaná místa i tento popisek používají jako součást víceřádkového textu.
 
-Od 0.1.3 `CraftingInfo.lua` napojuje panel na vlajku hlavního Azeroth česky. Pokud `AzerothCeskyAPI.GetInterface(1)` nabízí `IsWindowOriginal` a ta pro panel vrátí `true` (šedá vlajka nebo vypnutý překlad), post-hook `UpdateTotal` panel znovu vykreslí anglicky. Pro jedno synchronní volání `GetInfoText` přepne pět klíčů `AUCTIONATOR_L_*` na hodnoty z `AUCTIONATOR_LOCALES.enUS()` a hned vrátí české. Tlačítko hledání dostane `SEARCH` z enUS. Odběr `Subscribe` překreslí viditelný panel při důvodech `windows`, `preferences` a `ready`. Bez hlavního addonu, se starším jádrem nebo při cizím `AUCTIONATOR_LOCALES_OVERRIDE` se nic nemění. Jiné části Auctionatoru vlajku nesledují; nejsou v nativním okně s vlajkou.
+Od 0.1.6 nastavuje `CraftingInfo.lua` font hned po `Initialize` a po každém `UpdateTotal`. Prochází pouze regiony daného panelu a jeho vlastní potomky, takže zachytí i FontString přidaný nebo znovu nastylovaný při překreslení. Font nastavuje přímo na regionu. Tlačítka dostávají soukromé kopie stavových fontů. Obecné vyhledávání fontů oba panely vynechává, aby při šedé vlajce znovu nenasadilo Gentium.
+
+Pokud `AzerothCeskyAPI.GetInterface(1).IsWindowOriginal` vrátí `true`, panel obnoví uložené fonty a použije anglické texty. Pro jedno synchronní volání `GetInfoText` použije příslušné hodnoty z `AUCTIONATOR_LOCALES.enUS()` a hned vrátí české. Tlačítko hledání dostane `SEARCH` z enUS. Odběr `Subscribe` reaguje na `windows`, `preferences` a `ready`. Skrytý panel převezme změnu při otevření, práce odložená kvůli boji při `PLAYER_REGEN_ENABLED` nebo při pozdějším otevření. Bez kompatibilního API se použije čeština. Cizí `AUCTIONATOR_LOCALES_OVERRIDE` vypíná zásahy companionu.
 
 ### Vlastní položka v seznamu addonů
 
@@ -55,4 +57,4 @@ Jeden globální callback znamená jeden aktivní překladový modul. Při více
 - `Source/Utilities/PrettyDate.lua`: pevné pořadí měsíc–den pro nekorejské klienty; samotné překlady jej nemění.
 - [Existující turecký modul](https://github.com/Auctionator/AAuctionatorTurkish) používá stejné rozhraní.
 
-Starší návrh vestavěného přepínače jazyků není součástí této implementace. Zdrojové soubory a knihovny Auctionatoru se nepřibalují. Tests používají ověřený archiv lokálně v ignorované `.cache/`.
+Starší návrh vestavěného přepínače jazyků není součástí této implementace. Zdrojové soubory a knihovny Auctionatoru se nepřibalují. Testy používají ověřený archiv lokálně v ignorované `.cache/`.
