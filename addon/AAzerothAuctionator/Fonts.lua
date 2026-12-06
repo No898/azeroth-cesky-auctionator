@@ -1,6 +1,6 @@
 -- Czech glyph support for Auctionator-owned frames only. Shared Blizzard font
--- objects and the auction house's native tabs are never modified. Configuration
--- tooltips temporarily use the same face and restore their original fonts.
+-- objects and the auction house's native tabs are never modified. The core
+-- addon owns font changes on pooled lines of shared tooltips.
 local _, addon = ...
 local fontPath = "Interface\\AddOns\\AAzerothAuctionator\\Fonts\\GentiumBook-Regular.ttf"
 local translation = AUCTIONATOR_LOCALES_OVERRIDE
@@ -14,6 +14,7 @@ local installed = false
 local Refresh
 local Schedule
 local tooltipFonts = setmetatable({}, {__mode = "k"})
+local sharedTooltips = {GameTooltip = true, ShoppingTooltip1 = true, ShoppingTooltip2 = true, ItemRefTooltip = true}
 local professionRegions = setmetatable({}, {__mode = "k"})
 local professionButtons = setmetatable({}, {__mode = "k"})
 local hookedTooltip
@@ -26,8 +27,16 @@ end
 
 addon.CanChange = CanChange
 
+local function IsSharedTooltipLine(region)
+  local name = region.GetName and region:GetName()
+  if type(name) ~= "string" or not region.GetParent then return false end
+  local tooltipName, side = name:match("^(%w+)Text(%a+)%d+$")
+  return sharedTooltips[tooltipName] and (side == "Left" or side == "Right")
+    and _G[tooltipName] and region:GetParent() == _G[tooltipName]
+end
+
 local function ApplyFont(region, original)
-  if not CanChange(region) or not region.GetFont or not region.SetFont then return end
+  if not CanChange(region) or IsSharedTooltipLine(region) or not region.GetFont or not region.SetFont then return end
   local path, size, flags = region:GetFont()
   if original then
     local saved = professionRegions[region]
@@ -44,11 +53,31 @@ local function SameFont(first, second)
   return first[1] == second[1] and first[2] == second[2] and first[3] == second[3]
 end
 
+local function TooltipFontAPI()
+  local portal = AzerothCeskyAPI
+  if type(portal) ~= "table" or type(portal.GetInterface) ~= "function" then return end
+  local ok, api = pcall(portal.GetInterface, 1)
+  if ok and type(api) == "table" and type(api.ApplyTooltipFont) == "function" then return api end
+end
+
+local function ApplySharedTooltipFont(api, region, original)
+  local text = region.GetText and region:GetText()
+  if not api or type(text) ~= "string" or text == "" then return false end
+  local ok, result = pcall(api.ApplyTooltipFont, region, text)
+  if not ok or type(result) ~= "table" or result.kind ~= "applied" then return false end
+  if type(api.RestoreTooltipFont) == "function" then
+    tooltipFonts[region] = {restore = api.RestoreTooltipFont}
+  end
+  return not SameFont(original, {region:GetFont()})
+end
+
 local function RestoreTooltipFonts()
   if not CanChange(hookedTooltip) then return end
   for region, state in pairs(tooltipFonts) do
     if CanChange(region) then
-      if SameFont({region:GetFont()}, state.applied) then
+      if state.restore then
+        pcall(state.restore, region)
+      elseif not IsSharedTooltipLine(region) and SameFont({region:GetFont()}, state.applied) then
         region:SetFont(unpack(state.original))
       end
       tooltipFonts[region] = nil
@@ -60,8 +89,7 @@ local function InstallTooltipFonts()
   local tooltip = GameTooltip
   if not CanChange(tooltip) or hookedTooltip == tooltip then return end
   hookedTooltip = tooltip
-  -- Clean up even during combat: these regions are unprotected, and retaining
-  -- our font would otherwise leak it into the next owner's tooltip.
+  -- Clean up on owner changes and hide. The core can defer pooled line restores in combat.
   hooksecurefunc(tooltip, "SetOwner", RestoreTooltipFonts)
   tooltip:HookScript("OnHide", RestoreTooltipFonts)
   hooksecurefunc(tooltip, "Show", function()
@@ -74,16 +102,21 @@ local function InstallTooltipFonts()
       RestoreTooltipFonts()
       return
     end
+    local api = TooltipFontAPI()
     local changed = false
     for _, region in ipairs({tooltip:GetRegions()}) do
       if CanChange(region) and region.IsObjectType and region:IsObjectType("FontString") then
         local original = {region:GetFont()}
         if original[1] and original[2] and original[1] ~= fontPath then
-          ApplyFont(region)
-          local applied = {region:GetFont()}
-          if applied[1] == fontPath then
-            tooltipFonts[region] = {original = original, applied = applied}
-            changed = true
+          if IsSharedTooltipLine(region) then
+            changed = ApplySharedTooltipFont(api, region, original) or changed
+          else
+            ApplyFont(region)
+            local applied = {region:GetFont()}
+            if applied[1] == fontPath then
+              tooltipFonts[region] = {original = original, applied = applied}
+              changed = true
+            end
           end
         end
       end

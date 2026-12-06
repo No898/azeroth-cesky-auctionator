@@ -12,7 +12,7 @@ Auctionator.toc
   → převede \\n a exportuje AUCTIONATOR_L_* pro svoje UI
 ```
 
-Factory při každém zavolání vrací novou tabulku. Překladový soubor zapisuje pouze zveřejněný callback. Od `alpha.3` samostatný `Fonts.lua` doplňuje font s českými znaky do vlastních oken Auctionatoru; chybějící glyfy v klientském fontu samotný katalog nevyřeší. Modul nemá uložené proměnné, síť ani závislost na hlavním Azeroth česky; volitelně čte jen vlajku okna profese (viz níže). Bez Auctionatoru fontová část neprovádí žádné změny.
+Factory při každém zavolání vrací novou tabulku. Překladový soubor zapisuje pouze zveřejněný callback. Od `alpha.3` samostatný `Fonts.lua` doplňuje font s českými znaky do vlastních oken Auctionatoru; chybějící glyfy v klientském fontu samotný katalog nevyřeší. Modul nemá uložené proměnné, síť ani závislost na hlavním Azeroth česky. Jeho API volitelně používá pro sdílené řádky nápovědy a vlajku okna profese. Bez Auctionatoru fontová část neprovádí žádné změny.
 
 ## Font
 
@@ -25,7 +25,9 @@ Distribuujeme původní nezměněný `GentiumBook-Regular.ttf` z Gentium Book 7.
 
 Fontová část hledá pouze pojmenované rámce `Auctionator*` a jejich potomky, včetně vlastních anonymních obalů záložek. Nemění sdílené objekty `GameFont*`, rodičovský AuctionFrame ani herní globální texty. Zachovává velikost, styl a barvu; tlačítka dostávají soukromé kopie fontů pro normální, zvýrazněný i vypnutý stav. Nepřekládaný region `TranslatorsText` zachovává původní font, protože Gentium neobsahuje čínské znaky v autorských jménech. Skenovací tooltipy, protected a forbidden rámce vynechává. Za boje se změny odkládají do `PLAYER_REGEN_ENABLED`.
 
-Samostatná výjimka obsluhuje sdílený `GameTooltip` pouze pro sledovaný prvek Auctionatoru s explicitním textem nápovědy. Post-hook `Show` dočasně změní font jeho textových regionů a jednou přepočítá zalomení. Při `SetOwner` nebo `OnHide` obnoví uložený font, pokud se stále shoduje se skutečně nastavenou hodnotou; pozdější zásah jiného addonu nepřepisuje. Obnova nechráněných regionů probíhá i za boje, aby font nezůstal dalšímu vlastníkovi. Nápovědy předmětů a jiných addonů změnu neaktivují. Nové změny se za boje neprovádějí.
+Samostatný hook `GameTooltip:Show()` obsluhuje pouze sledovaný prvek Auctionatoru s explicitním textem nápovědy. Sdílené řádky `TextLeftN` a `TextRightN` patřící přímo k `GameTooltip`, `ShoppingTooltip1`, `ShoppingTooltip2` nebo `ItemRefTooltip` smí měnit jen hlavní Azeroth česky. Companion u nápovědy nastavení předává řádek a jeho text volitelné metodě `ApplyTooltipFont` z `AzerothCeskyAPI.GetInterface(1)`. Když se font změní, hook jednou přepočítá zalomení. Při `SetOwner` nebo `OnHide` požádá o obnovu přes `RestoreTooltipFont`, pokud ji API nabízí. Podobu fontu a obnovu při vyčištění či skrytí tooltipu včetně odkladu za boje řeší hlavní addon. Bez `ApplyTooltipFont` používají tyto řádky nativní font.
+
+Ostatní textové regiony nápovědy nastavení dostávají přibalený font. Při změně vlastníka nebo skrytí se jim vrací uložený font, pokud ho mezitím nikdo nezměnil. Nápovědy předmětů a jiných addonů změnu neaktivují. Nové změny se za boje neprovádějí.
 
 Po načtení Auctionatoru a otevření aukce proběhne jednorázové vyhledání jeho oken. `OnShow`, vlastní továrny nastavení/dialogů a události výsledkových tabulek zachytí dodatečně vytvořené texty i řádky při posouvání. Sleduje se jak `ScrollArea.ScrollBox` tabulek, tak přímý `ScrollBox` nákupních seznamů a nedávných hledání. Obnovy se slučují do následujícího snímku; neběží žádná periodická kontrola ani globální hook vytváření rámců. Callbacky posouvání používají samostatného vlastníka, aby nenahradily registrace Auctionatoru. Post-hooky nemění návratové hodnoty ani aukční funkce. Při vypnutí modulu a novém načtení rozhraní se původní fonty obnoví vytvořením původního UI.
 
