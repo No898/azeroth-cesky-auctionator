@@ -32,7 +32,7 @@ Interface/AddOns/
 
 Při aktualizaci nahraď celou složku a úplně restartuj klienta, aby se načetla nová metadata a nezůstaly staré soubory. Rozhraní Auctionatoru používá přibalený Gentium Book se zachováním velikosti písma a barev. Seznam addonů a sdílené herní fonty se nemění; název bez diakritiky je čitelný i před přihlášením.
 
-Nepřekládaná jména v seznamu překladatelů zachovávají původní font kvůli cizojazyčným znakům. Nápovědy nastavení Auctionatoru používají český font dočasně; při skrytí nebo přechodu k jinému vlastníkovi se obnoví původní font.
+Nepřekládaná jména v seznamu překladatelů zachovávají původní font kvůli cizojazyčným znakům. Font sdílených řádků nápovědy nastavení Auctionatoru spravuje hlavní Azeroth česky přes volitelné API. Bez tohoto API se český text těchto řádků zobrazí v nativním fontu.
 
 ## Co se překládá
 

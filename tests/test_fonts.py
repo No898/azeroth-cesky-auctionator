@@ -85,9 +85,17 @@ function Event(event, name)
     if frame.events[event] then frame:Fire("OnEvent", event, name) end
   end
 end
-function Label(frame, text)
+function Label(frame, text, name)
   local region = NewFont()
   region.text = text
+  function region:GetName() return name end
+  function region:GetParent() return frame end
+  function region:GetText() return self.text end
+  function region:SetFontObject(font)
+    self:CopyFontObject(font)
+    self.writes = self.writes + 1
+  end
+  if name then _G[name] = region end
   table.insert(frame.regions, region)
   return region
 end
@@ -279,13 +287,13 @@ class TooltipFontTests(unittest.TestCase):
         FontRuntimeTests.setUp(self)
         self.run_lua('''
           GameTooltip = CreateFrame("GameTooltip", "GameTooltip")
-          GameTooltip.Title = Label(GameTooltip, "")
+          GameTooltip.Title = Label(GameTooltip, "", "GameTooltipTextLeft1")
           GameTooltip.shows = 0
           function GameTooltip:GetOwner() return self.owner end
           function GameTooltip:SetOwner(owner) self.owner = owner end
           function GameTooltip:SetText(text) self.Title:SetText(text) end
           function GameTooltip:AddLine(text)
-            self.Body = self.Body or Label(self, "")
+            self.Body = self.Body or Label(self, "", "GameTooltipTextLeft2")
             self.Body:SetText(text)
           end
           function GameTooltip:Show()
@@ -304,10 +312,85 @@ class TooltipFontTests(unittest.TestCase):
         with zipfile.ZipFile(path) as archive:
             self.lua.execute(archive.read("Auctionator/Source/Components/Mixins/Tooltip.lua").decode())
 
-    def test_real_config_tooltip_uses_czech_font_and_reflows_only_after_changes(self):
+    def test_shared_lines_keep_native_fonts_over_20_hovers_with_older_core(self):
+        self.run_lua('''
+          for _, name in ipairs({"GameTooltip", "ShoppingTooltip1", "ShoppingTooltip2", "ItemRefTooltip"}) do
+            local tooltip = _G[name] or CreateFrame("GameTooltip", name)
+            Label(tooltip, "Vpravo", name .. "TextRight1")
+            if tooltip ~= GameTooltip then Label(tooltip, "Vlevo", name .. "TextLeft1") end
+          end
+          AzerothCeskyAPI = {GetInterface = function() return {} end}
+          for i = 1, 20 do
+            AuctionatorConfigTooltipMixin.OnEnter(owner)
+            AuctionatorConfigTooltipMixin.OnLeave(owner)
+            for _, tooltip in ipairs({GameTooltip, ShoppingTooltip1, ShoppingTooltip2, ItemRefTooltip}) do
+              for _, line in ipairs({tooltip:GetRegions()}) do
+                assert(line.writes == 0, line:GetName() .. " received a direct font write")
+              end
+            end
+          end
+          assert(GameTooltip.shows == 20)
+          assert(GameTooltip.Body:GetText() == owner.tooltipText)
+        ''')
+
+    def test_shared_lines_delegate_apply_and_restore_to_core(self):
+        self.run_lua('''
+          local applied, restored, originals = {}, {}, {}
+          local right = Label(GameTooltip, "Vpravo", "GameTooltipTextRight1")
+          AzerothCeskyAPI = {GetInterface = function(version)
+            assert(version == 1)
+            return {
+              ApplyTooltipFont = function(line, text)
+                applied[line] = text
+                if line == right then return {kind = "native"} end
+                originals[line] = originals[line] or line.path
+                line.path = "CoreCzech.ttf"
+                return {kind = "applied"}
+              end,
+              RestoreTooltipFont = function(line)
+                restored[line] = (restored[line] or 0) + 1
+                if combat then return false, "combat" end
+                line.path, originals[line] = originals[line], nil
+                return true
+              end,
+            }
+          end}
+
+          AuctionatorConfigTooltipMixin.OnEnter(owner)
+          local title, body = GameTooltip.Title, GameTooltip.Body
+          assert(applied[title] == owner.tooltipTitleText, "core did not receive the title and its text")
+          assert(applied[body] == owner.tooltipText)
+          assert(applied[right] == "Vpravo")
+          assert(GameTooltip.shows == 2, "changed metrics must reflow")
+          GameTooltip:Show()
+          assert(GameTooltip.shows == 3, "idempotent application must not reflow again")
+
+          GameTooltip:SetOwner(CreateFrame("Frame", "AnotherAddon"))
+          assert(restored[title] == 1 and restored[body] == 1)
+          assert(restored[right] == nil)
+
+          AuctionatorConfigTooltipMixin.OnEnter(owner)
+          combat = true
+          AuctionatorConfigTooltipMixin.OnLeave(owner)
+          assert(restored[title] == 2 and restored[body] == 2)
+
+          combat = false
+          AuctionatorConfigTooltipMixin.OnEnter(owner)
+          combat = true
+          GameTooltip:Show()
+          assert(restored[title] == 3 and restored[body] == 3)
+          assert(title.writes == 0 and body.writes == 0 and right.writes == 0)
+        ''')
+
+    def test_non_shared_regions_use_czech_font_and_reflow_only_after_changes(self):
+        self.run_lua('''
+          decoration = Label(GameTooltip, "Vlastní popisek", "GameTooltipTextLeftHint")
+          detached = Label(owner, "Vlastní text", "GameTooltipTextRight2")
+          table.insert(GameTooltip.regions, detached)
+        ''')
         self.run_lua("AuctionatorConfigTooltipMixin.OnEnter(owner)")
-        self.assert_font("GameTooltip.Title")
-        self.assert_font("GameTooltip.Body")
+        self.assert_font("decoration")
+        self.assert_font("detached")
         self.assertEqual(self.lua.eval("GameTooltip.shows"), 2)
         self.run_lua('''
           GameTooltip:Show()
@@ -318,41 +401,49 @@ class TooltipFontTests(unittest.TestCase):
         self.assert_font("extra")
         self.assertEqual(self.lua.eval("GameTooltip.shows"), 5)
 
-    def test_hide_and_owner_change_restore_fonts_even_during_combat(self):
+    def test_hide_and_owner_change_restore_non_shared_fonts_even_during_combat(self):
         self.run_lua('''
+          decoration = Label(GameTooltip, "Vlastní popisek")
           AuctionatorConfigTooltipMixin.OnEnter(owner)
           foreign = CreateFrame("Frame", "AnotherAddon")
           GameTooltip:SetOwner(foreign)
-          assert(GameTooltip.Title.path == "Fonts\\\\FRIZQT__.TTF")
+          assert(decoration.path == "Fonts\\\\FRIZQT__.TTF")
           GameTooltip:Show()
-          assert(GameTooltip.Title.path == "Fonts\\\\FRIZQT__.TTF")
+          assert(decoration.path == "Fonts\\\\FRIZQT__.TTF")
           AuctionatorConfigTooltipMixin.OnEnter(owner)
           combat = true
           AuctionatorConfigTooltipMixin.OnLeave(owner)
-          assert(GameTooltip.Body.path == "Fonts\\\\FRIZQT__.TTF")
+          assert(decoration.path == "Fonts\\\\FRIZQT__.TTF")
           AuctionatorConfigTooltipMixin.OnEnter(owner)
         ''')
-        self.assertEqual(self.lua.eval("GameTooltip.Title.path"), "Fonts\\FRIZQT__.TTF")
+        self.assertEqual(self.lua.eval("decoration.path"), "Fonts\\FRIZQT__.TTF")
 
     def test_restoration_preserves_another_addons_newer_font(self):
         self.run_lua('''
+          decoration = Label(GameTooltip, "Vlastní popisek")
           AuctionatorConfigTooltipMixin.OnEnter(owner)
-          GameTooltip.Title:SetFont("OtherAddon.ttf", 15, "")
+          decoration:SetFont("OtherAddon.ttf", 15, "")
           GameTooltip:Hide()
-          assert(GameTooltip.Title.path == "OtherAddon.ttf")
+          assert(decoration.path == "OtherAddon.ttf")
           AuctionatorConfigTooltipMixin.OnEnter(owner)
           GameTooltip:Hide()
-          assert(GameTooltip.Title.path == "OtherAddon.ttf")
+          assert(decoration.path == "OtherAddon.ttf")
           GameTooltip:Show()
-          GameTooltip.Title:SetFont("NewerFont.ttf", 16, "OUTLINE")
+          decoration:SetFont("NewerFont.ttf", 16, "OUTLINE")
           GameTooltip:Show()
           GameTooltip:Hide()
         ''')
-        self.assertEqual(self.lua.eval("GameTooltip.Title.path"), "NewerFont.ttf")
-        self.assertEqual(self.lua.eval("GameTooltip.Title.size"), 16)
+        self.assertEqual(self.lua.eval("decoration.path"), "NewerFont.ttf")
+        self.assertEqual(self.lua.eval("decoration.size"), 16)
 
     def test_item_foreign_and_protected_tooltips_keep_original_fonts(self):
         self.run_lua('''
+          local calls = 0
+          AzerothCeskyAPI = {GetInterface = function()
+            return {ApplyTooltipFont = function() calls = calls + 1 end}
+          end}
+          GameTooltip.Title:SetText("Předmět")
+          decoration = Label(GameTooltip, "Vlastní popisek")
           item = CreateFrame("Frame", "AuctionatorItemRow")
           foreign = CreateFrame("Frame", "AnotherAddon")
           foreign.tooltipText = "Cizí nápověda"
@@ -363,8 +454,10 @@ class TooltipFontTests(unittest.TestCase):
           GameTooltip:SetOwner(owner); GameTooltip:Show()
           owner.protected = false
           GameTooltip.protected = true; GameTooltip:Show()
+          assert(calls == 0)
         ''')
-        self.assertEqual(self.lua.eval("GameTooltip.Title.writes"), 0)
+        for expression in ("GameTooltip.Title", "decoration"):
+            self.assertEqual(self.lua.eval(expression + ".writes"), 0)
 
 
 class FontAssetTests(unittest.TestCase):

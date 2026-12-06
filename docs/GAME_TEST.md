@@ -28,7 +28,8 @@ Název bez diakritiky nevyžaduje zásah do fontu seznamu.
 
 - [ ] V Informacích jsou čínské znaky ve jménech překladatelů čitelné a nadpis Překladatelé má českou diakritiku.
 - [ ] Při otevřeném okně vytvoř a rozbal nákupní seznam s českými znaky; ověř nové řádky i po posouvání a přidání nedávného hledání.
-- [ ] Najeď na nastavení automatického hledání seznamu: česká nápověda má správné znaky a zalomení i při opakovaném zobrazení.
+- [ ] S hlavním Azeroth česky, který nabízí `ApplyTooltipFont`, najeď opakovaně na nastavení automatického hledání seznamu. Zkontroluj české znaky, zalomení a stálou velikost písma.
+- [ ] Zopakuj najetí bez hlavního addonu nebo s jeho starší verzí bez `ApplyTooltipFont`. Sdílené řádky zobrazují český text v nativním fontu.
 - [ ] Po nápovědě nastavení otevři nápovědu předmětu a jiného addonu: mají původní font. Ověř také skrytí nápovědy při přechodu do boje a absenci Lua/taint chyb.
 
 ## Instalace a načtení

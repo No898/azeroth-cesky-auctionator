@@ -1,3 +1,7 @@
+# Nevydáno
+
+- Font sdílených řádků nápovědy nastavení spravuje hlavní Azeroth česky, aby se nepřenášel do nápověd jiných addonů. Bez potřebného API se český text zobrazí v nativním fontu.
+
 # Změny
 
 ## 0.1.6 — 2026-12-03
