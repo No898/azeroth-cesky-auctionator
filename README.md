@@ -2,7 +2,7 @@
 
 Samostatný český překlad [Auctionatoru](https://www.curseforge.com/wow/addons/auctionator), spravovaný projektem [Azeroth česky](https://github.com/No898/azeroth-cesky).
 
-**Verze `0.1.6` pro WoW: Forever 1.60.1 a Auctionator 357.** Přeloženo je všech **452 textů jeho lokalizačního katalogu**. Panely výroby a očarování používají český font i po změně receptu a překreslení cen. Šedá vlajka Azeroth česky vrací anglické popisky a původní font. V seznamu addonů se modul jmenuje **Azeroth cesky: Auctionator** a má stejné logo jako hlavní Azeroth česky. Ověření opravy ve hře čeká.
+**Verze `0.1.7` pro WoW: Forever 1.60.1 a Auctionator 357.** Přeloženo je všech **452 textů jeho lokalizačního katalogu**. Font sdílených řádků nápovědy nastavení spravuje hlavní Azeroth česky 0.8.10 nebo novější; se starší verzí zůstávají tyto řádky v nativním fontu. Panely výroby a očarování používají český font i po změně receptu a překreslení cen a šedá vlajka Azeroth česky vrací anglické popisky a původní font. V seznamu addonů se modul jmenuje **Azeroth cesky: Auctionator** a má stejné logo jako hlavní Azeroth česky. Ověření opravy ve hře čeká.
 
 ## Instalace
 
@@ -74,4 +74,4 @@ Auctionator: **plusmouse, Borjamacare a přispěvatelé původního projektu**. 
 
 Přibalený nezměněný **Gentium Book 7.000 Regular**: Copyright (c) 2003–2025 SIL Global. Licence SIL Open Font License 1.1 je v `Fonts/OFL.txt`; původ a kontrolní součty jsou v [dokumentaci](https://github.com/No898/azeroth-cesky-auctionator/blob/main/docs/ARCHITECTURE.md#font).
 
-English: standalone Czech translation for Auctionator, using its supported `AUCTIONATOR_LOCALES_OVERRIDE` callback. Requires Auctionator. Version 0.1.6 targets WoW: Forever 1.60.1 and Auctionator 357 and fixes Czech fonts in crafting and enchanting panels. In-game verification is pending.
+English: standalone Czech translation for Auctionator, using its supported `AUCTIONATOR_LOCALES_OVERRIDE` callback. Requires Auctionator. Version 0.1.7 targets WoW: Forever 1.60.1 and Auctionator 357. Shared tooltip lines take their font from Azeroth česky 0.8.10 or newer; with an older version they stay in the default font. In-game verification is pending.

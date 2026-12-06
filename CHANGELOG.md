@@ -1,8 +1,9 @@
-# Nevydáno
-
-- Font sdílených řádků nápovědy nastavení spravuje hlavní Azeroth česky, aby se nepřenášel do nápověd jiných addonů. Bez potřebného API se český text zobrazí v nativním fontu.
-
 # Změny
+
+## 0.1.7 — 2026-12-07
+
+- Font sdílených řádků nápovědy nastavení spravuje hlavní Azeroth česky, aby se nepřenášel do nápověd jiných addonů a měl jednotnou velikost. Vyžaduje Azeroth česky 0.8.10 nebo novější; se starší verzí nebo bez hlavního addonu se český text těchto řádků zobrazí v nativním fontu.
+- Cíl zůstává WoW: Forever 1.60.1 a Auctionator 357. Překlad pokrývá všech 452 položek katalogu. Ověření ve hře čeká.
 
 ## 0.1.6 — 2026-12-03
 
