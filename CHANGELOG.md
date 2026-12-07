@@ -1,5 +1,11 @@
 # Změny
 
+## 0.1.8 — 2026-12-07
+
+- Panel nákladů a zisku v okně profese (K výrobě, Zisk, Náklady s nejlevnější kvalitou) má konečně font s českými znaky. WoW: Forever používá novější okno profesí, ve kterém Auctionator zakládá jiný panel. Dřívější opravy se týkaly jen klasického okna, které Forever nemá, a místo „ě“ proto dál zůstával čtvereček.
+- Šedá vlajka Azeroth česky vrací i v tomto panelu anglické popisky a původní font. Nevyžaduje Azeroth česky 0.8.10.
+- Cíl zůstává WoW: Forever 1.60.1 a Auctionator 357. Ověření ve hře čeká.
+
 ## 0.1.7 — 2026-12-07
 
 - Font sdílených řádků nápovědy nastavení spravuje hlavní Azeroth česky, aby se nepřenášel do nápověd jiných addonů a měl jednotnou velikost. Vyžaduje Azeroth česky 0.8.10 nebo novější; se starší verzí nebo bez hlavního addonu se český text těchto řádků zobrazí v nativním fontu.

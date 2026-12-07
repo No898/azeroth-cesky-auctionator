@@ -183,7 +183,10 @@ end
 Refresh = function(frame, seen, original)
   if seen[frame] or not CanChange(frame) then return end
   -- Bez stavu vlajky jde o obecnou obnovu fontů, kterou panely profesí vynechávají.
-  if original == nil and (frame == AuctionatorCraftingInfo or frame == AuctionatorEnchantInfoFrame) then return end
+  if original == nil and (frame == AuctionatorCraftingInfo or frame == AuctionatorEnchantInfoFrame
+    or frame == AuctionatorCraftingInfoProfessionsFrame or frame == AuctionatorCraftingInfoProfessionsOrderFrame) then
+    return
+  end
   seen[frame] = true
   -- Exclude Auctionator's hidden scanning tooltips as well as protected UI.
   if frame.IsObjectType and frame:IsObjectType("GameTooltip") then return end
