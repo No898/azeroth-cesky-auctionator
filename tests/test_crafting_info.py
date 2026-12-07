@@ -201,5 +201,104 @@ class CraftingInfoTests(unittest.TestCase):
         self.assertEqual(self.text(), "K výrobě: 85\nZisk: 0")
 
 
+PROFESSIONS = r'''
+AUCTIONATOR_L_TO_CRAFT_COLON = "K výrobě:"
+AUCTIONATOR_L_PROFIT_COLON = "Zisk:"
+AUCTIONATOR_L_CHEAPEST_QUALITY_COST_COLON = "Náklady s nejlevnější kvalitou:"
+AUCTIONATOR_L_SEARCH = "Hledat"
+AUCTIONATOR_LOCALES = {enUS = function()
+  return {TO_CRAFT_COLON = "To Craft:", PROFIT_COLON = "Profit:", SEARCH = "Search",
+    CHEAPEST_QUALITY_COST_COLON = "Cheapest Quality Cost:",
+    PROFIT_WARNING_AGE = "(old)", PROFIT_WARNING_MISSING = "(missing)",
+    PROFIT_WARNING_NOT_EXACT_ITEM = "(not exact)"}
+end}
+TradeSkillFrame = CreateFrame("Frame", "TradeSkillFrame")
+ProfessionsFrame = CreateFrame("Frame", "ProfessionsFrame")
+ProfessionsFrame.CraftingPage = {SchematicForm = CreateFrame("Frame", nil, ProfessionsFrame)}
+ProfessionsFrame.CraftingPage.SchematicForm.parent = ProfessionsFrame
+
+local create = CreateFrame
+function CreateFrame(kind, name, parent, template)
+  local frame = create(kind, name, parent)
+  frame.parent = parent
+  if template ~= "AuctionatorCraftingInfoProfessionsFrameTemplate" then return frame end
+  frame.GetParent = function(self) return self.parent end
+  frame.Total = Label(frame, "")
+  frame.SearchButton = Button(nil, frame)
+  frame.SearchButton.SetText = function(self, text) self.text = text end
+  frame.SearchButton.text = AUCTIONATOR_L_SEARCH
+  frame.shown = true
+  frame.IsVisible = function(self) return self.shown end
+  frame.SetHeight = function(self, height) self.height = height end
+  frame.UpdateTotal = AuctionatorCraftingInfoProfessionsFrameMixin.UpdateTotal
+  frame.Total.SetText = function(self, text)
+    self.text = text
+    frame.updates = (frame.updates or 0) + 1
+  end
+  frame:UpdateTotal()
+  return frame
+end
+
+-- Skutečné GetInfoText potřebuje recepty klienta; tvar volání zůstává stejný.
+Auctionator.CraftingInfo.GetInfoText = function(schematicForm, showProfit)
+  assert(schematicForm == ProfessionsFrame.CraftingPage.SchematicForm, "schematic form")
+  local text = AUCTIONATOR_L_TO_CRAFT_COLON .. " 318\n" .. AUCTIONATOR_L_CHEAPEST_QUALITY_COST_COLON .. " 318"
+  if showProfit then text = text .. "\n" .. AUCTIONATOR_L_PROFIT_COLON .. " 197" end
+  return text, showProfit and 3 or 2
+end
+'''
+
+
+class ProfessionsCraftingInfoTests(unittest.TestCase):
+    """Forever (IsForever) staví panel výroby do ProfessionsFrame z větve Mainline."""
+
+    def setUp(self):
+        self.lua = LuaRuntime(unpack_returned_tuples=True)
+        self.lua.execute(MOCKS)
+        self.lua.execute("Auctionator.CraftingInfo = {}; Auctionator.Constants = {IsForever = true}")
+        with zipfile.ZipFile(ROOT / ".cache/Auctionator-357.zip") as archive:
+            for filename in ("Mixins/Professions.lua", "Professions.lua"):
+                source = archive.read(f"Auctionator/Source_Mainline/CraftingInfo/{filename}").decode("utf-8-sig")
+                self.lua.execute(source)
+        self.lua.execute(PROFESSIONS)
+        self.lua.execute(CORE)
+        addon = self.lua.table()
+        for module in ("Fonts", "CraftingInfo"):
+            self.lua.execute((ROOT / f"addon/AAzerothAuctionator/{module}.lua").read_text(), "AAzerothAuctionator", addon)
+        self.lua.execute('Event("ADDON_LOADED", "Auctionator"); Flush()')
+        self.lua.execute("CraftFrame = ProfessionsFrame")
+
+    def text(self):
+        return self.lua.eval("AuctionatorCraftingInfoProfessionsFrame.Total.text")
+
+    def test_professions_panel_gets_czech_font_on_creation_and_after_redraw(self):
+        self.lua.execute('Auctionator.CraftingInfo.InitializeProfessionsFrame(); Flush()')
+        self.assertEqual(self.text(), "K výrobě: 318\nNáklady s nejlevnější kvalitou: 318\nZisk: 197")
+        self.assertEqual(self.lua.eval("AuctionatorCraftingInfoProfessionsFrame.Total.path"), FONT_PATH)
+        self.lua.execute(r'''
+          local frame = AuctionatorCraftingInfoProfessionsFrame
+          frame.Total:SetFont("Fonts\\FRIZQT__.TTF", 12, "")
+          frame:UpdateTotal()
+        ''')
+        self.assertEqual(self.lua.eval("AuctionatorCraftingInfoProfessionsFrame.Total.path"), FONT_PATH)
+
+    def test_generic_discovery_leaves_the_flagged_panel_alone(self):
+        self.lua.execute('Auctionator.CraftingInfo.InitializeProfessionsFrame(); original = true; Notify("windows")')
+        self.lua.execute('Event("AUCTION_HOUSE_SHOW"); Flush()')
+        self.assertEqual(self.lua.eval("AuctionatorCraftingInfoProfessionsFrame.Total.path"), "Fonts\\FRIZQT__.TTF")
+
+    def test_grey_flag_redraws_professions_panel_in_english_and_back(self):
+        self.lua.execute('Auctionator.CraftingInfo.InitializeProfessionsFrame(); Flush()')
+        self.lua.execute('original = true; Notify("windows")')
+        self.assertEqual(self.text(), "To Craft: 318\nCheapest Quality Cost: 318\nProfit: 197")
+        self.assertEqual(self.lua.eval("AuctionatorCraftingInfoProfessionsFrame.SearchButton.text"), "Search")
+        self.assertEqual(self.lua.eval("AuctionatorCraftingInfoProfessionsFrame.Total.path"), "Fonts\\FRIZQT__.TTF")
+        self.assertEqual(self.lua.eval("AUCTIONATOR_L_CHEAPEST_QUALITY_COST_COLON"), "Náklady s nejlevnější kvalitou:")
+        self.lua.execute('original = false; Notify("windows")')
+        self.assertEqual(self.text(), "K výrobě: 318\nNáklady s nejlevnější kvalitou: 318\nZisk: 197")
+        self.assertEqual(self.lua.eval("AuctionatorCraftingInfoProfessionsFrame.Total.path"), FONT_PATH)
+        self.assertEqual(self.lua.eval("AuctionatorCraftingInfoProfessionsFrame.SearchButton.text"), "Hledat")
+
+
 if __name__ == "__main__":
     unittest.main()

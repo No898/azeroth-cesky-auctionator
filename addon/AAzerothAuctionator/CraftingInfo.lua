@@ -1,12 +1,21 @@
 -- Panely výroby a očarování se řídí vlajkou nativního okna profese.
--- Bez hlavního addonu nebo jeho API zůstávají česky.
+-- Bez hlavního addonu nebo jeho API zůstávají česky. Forever načítá variantu
+-- Mainline: panel výroby sedí v ProfessionsFrame a CraftFrame tam není.
 local _, addon = ...
 local translation = AUCTIONATOR_LOCALES_OVERRIDE
 local KEYS = {"TO_CRAFT_COLON", "PROFIT_COLON", "CHEAPEST_QUALITY_COST_COLON", "PROFIT_WARNING_NOT_EXACT_ITEM",
   "PROFIT_WARNING_MISSING", "PROFIT_WARNING_AGE"}
+local function SchematicArgs(frame, profit)
+  local parent = frame.GetParent and frame:GetParent()
+  return parent, profit and not frame.doNotShowProfit
+end
 local PANELS = {
-  {name = "AuctionatorCraftingInfo", owner = "CraftingInfo"},
-  {name = "AuctionatorEnchantInfoFrame", owner = "EnchantInfo"},
+  {name = "AuctionatorCraftingInfo", owner = "CraftingInfo", init = "Initialize"},
+  {name = "AuctionatorEnchantInfoFrame", owner = "EnchantInfo", init = "Initialize"},
+  {name = "AuctionatorCraftingInfoProfessionsFrame", owner = "CraftingInfo", init = "InitializeProfessionsFrame",
+    args = function(frame) return SchematicArgs(frame, true) end},
+  {name = "AuctionatorCraftingInfoProfessionsOrderFrame", owner = "CraftingInfo", init = "InitializeProfessionsFrame",
+    args = function(frame) return SchematicArgs(frame, true) end},
 }
 local api, english, subscribed
 local hooked = {}
@@ -50,16 +59,21 @@ local function English()
 end
 
 -- Pro jedno synchronní sestavení textu použij enUS a hned vrať české hodnoty.
-local function InfoText(owner)
+local function InfoText(panel, frame)
   local strings = English()
-  local module = Auctionator and Auctionator[owner]
+  local module = Auctionator and Auctionator[panel.owner]
   if not strings or type(module) ~= "table" or type(module.GetInfoText) ~= "function" then return end
   local saved = {}
   for _, key in ipairs(KEYS) do
     saved[key] = _G["AUCTIONATOR_L_" .. key]
     if strings[key] then _G["AUCTIONATOR_L_" .. key] = strings[key] end
   end
-  local ok, text = pcall(module.GetInfoText)
+  local ok, text
+  if panel.args then
+    ok, text = pcall(module.GetInfoText, panel.args(frame))
+  else
+    ok, text = pcall(module.GetInfoText)
+  end
   for _, key in ipairs(KEYS) do _G["AUCTIONATOR_L_" .. key] = saved[key] end
   if ok and type(text) == "string" then return text end
 end
@@ -72,7 +86,7 @@ local function SetSearch(frame, text)
   end
 end
 
-local function Repaint(frame, owner)
+local function Repaint(frame, panel)
   if not Ours() or not addon.CanChange(frame) then return end
   if InCombatLockdown() then
     pending[frame] = true
@@ -82,7 +96,7 @@ local function Repaint(frame, owner)
   local original = Original(frame)
   addon.RefreshProfessionFonts(frame, original)
   if original then
-    local text = InfoText(owner)
+    local text = InfoText(panel, frame)
     if text and addon.CanChange(frame.Total) and frame.Total.SetText then
       frame.Total:SetText(text)
       englishPanels[frame] = true
@@ -111,12 +125,11 @@ local function Attach()
     if type(frame) == "table" and not hooked[frame] and addon.CanChange(frame)
       and type(frame.UpdateTotal) == "function" then
       hooked[frame] = true
-      local owner = panel.owner
-      hooksecurefunc(frame, "UpdateTotal", function(self) Repaint(self, owner) end)
+      hooksecurefunc(frame, "UpdateTotal", function(self) Repaint(self, panel) end)
       frame:HookScript("OnShow", function(self)
         if pending[self] then Redraw(self) end
       end)
-      Repaint(frame, owner)
+      Repaint(frame, panel)
     end
   end
 end
@@ -144,9 +157,10 @@ local function Install()
   if not Auctionator or not Ours() or InCombatLockdown() then return end
   for _, panel in ipairs(PANELS) do
     local module = Auctionator[panel.owner]
-    if type(module) == "table" and type(module.Initialize) == "function" and not hooked[panel.owner] then
-      hooked[panel.owner] = true
-      hooksecurefunc(module, "Initialize", Attach)
+    local key = panel.owner .. "." .. panel.init
+    if type(module) == "table" and type(module[panel.init]) == "function" and not hooked[key] then
+      hooked[key] = true
+      hooksecurefunc(module, panel.init, Attach)
     end
   end
   Attach()
